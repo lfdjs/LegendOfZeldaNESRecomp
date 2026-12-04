@@ -3,6 +3,27 @@
 Starting title revision: 525c769eff1a8ec6b93ace65acbd0505c3097819.
 Keep master and the pinned NESRecomp/recomp-ui submodules unchanged.
 
+## Bilingual source comments / Comentários bilíngues no código
+
+EN: Every new or modified logical block on portable must have explanatory
+comments in English and Brazilian Portuguese (EN / PT-BR), using the native
+comment syntax of the file. Explain intent, relevant constraints, invariants,
+platform assumptions and reasons for non-obvious implementation choices.
+Keep both versions synchronized when changing behavior. Avoid redundant
+line-by-line restatements. Do not translate identifiers or protocol keys.
+Existing untouched upstream code and generated code need not be rewritten.
+Apply the same convention to tests, build scripts and future engine changes.
+
+PT-BR: Cada bloco lógico novo ou alterado na branch portable deve conter
+comentários explicativos em inglês e português brasileiro (EN / PT-BR),
+usando a sintaxe de comentário própria do arquivo. Explique a finalidade,
+restrições relevantes, invariantes, premissas de plataforma e motivos das
+decisões de implementação não evidentes. Mantenha as duas versões
+sincronizadas quando o comportamento mudar. Evite repetir literalmente cada
+linha. Não traduza identificadores nem chaves de protocolo. Não é necessário
+reescrever código upstream intacto nem arquivos gerados. Aplique a mesma
+convenção aos testes, scripts de build e futuras alterações no motor.
+
 ## Scope
 
 Phase 1: original USA PRG0 cartridge, native Linux desktop executable,
