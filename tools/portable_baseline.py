@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import time
@@ -19,6 +20,51 @@ from cycle_probe import ROUTE
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAMES = 3000
+
+# EN: Match the pinned cycle host's terminal summary, not incidental diagnostic lines.
+# PT-BR: Reconhece o resumo final do host fixado, não linhas incidentais de diagnóstico.
+SUMMARY = re.compile(
+    r"^mode=(native|interp-only) frames=(\d+) cycles=(\d+) "
+    r"native_cycles=(\d+) \([0-9]+\.[0-9]+%\)$", re.MULTILINE
+)
+TRACE_LINE = re.compile(
+    rb"^(\d+) trace=[0-9A-F]{16} mem=[0-9A-F]{16} PC=[0-9A-F]{4} "
+    rb"A=[0-9A-F]{2} X=[0-9A-F]{2} Y=[0-9A-F]{2} S=[0-9A-F]{2} "
+    rb"P=[0-9A-F]{2} int=[01]{2} cycles=\d+ hw=[0-9A-F]{16}$"
+)
+
+
+# EN: Check actual native work; an identical all-interpreter pair is not a native baseline.
+# PT-BR: Verifica trabalho nativo efetivo; duas execuções interpretadas não validam a recompilação.
+def parse_execution_summary(log_text, expected_mode, frames):
+    matches = SUMMARY.findall(log_text)
+    if len(matches) != 1:
+        raise RuntimeError("missing or ambiguous engine execution summary")
+    mode, count, cycles, native = matches[0]
+    count, cycles, native = int(count), int(cycles), int(native)
+    if mode != expected_mode or count != frames or cycles <= 0 or not 0 <= native <= cycles:
+        raise RuntimeError("unexpected engine mode, frame count or cycle counters")
+    if mode == "interp-only" and native:
+        raise RuntimeError("interpreter-only run reported native cycles")
+    return {
+        "mode": mode, "frames": count, "cycles": cycles,
+        "native_cycles": native,
+        "native_percent": round(100 * native / cycles, 4),
+        "non_native_cycles": cycles - native,
+    }
+
+
+# EN: Require a complete ordered trace, rather than accepting arbitrary nonempty lines.
+# PT-BR: Exige um rastro completo e ordenado, em vez de aceitar linhas não vazias quaisquer.
+def read_trace(path, frames):
+    lines = path.read_bytes().splitlines()
+    if len(lines) != frames:
+        raise RuntimeError("incomplete trace")
+    for index, line in enumerate(lines):
+        match = TRACE_LINE.fullmatch(line)
+        if not match or int(match.group(1)) != index:
+            raise RuntimeError(f"invalid or out-of-order trace at frame {index}")
+    return lines
 
 
 # EN: Hash files incrementally to identify inputs without copying their contents into logs.
@@ -95,10 +141,14 @@ def main():
                     raise RuntimeError(f"{name}: exit {p.returncode}; see {log}")
                 # EN: Normalize line endings and reject incomplete traces before testing equality.
                 # PT-BR: Normaliza quebras de linha e rejeita rastros incompletos antes de comparar igualdade.
-                lines = trace.read_bytes().splitlines()
+                lines = read_trace(trace, FRAMES)
                 run["trace_lines"] = len(lines)
-                if len(lines) != FRAMES or any(not line.strip() for line in lines):
-                    raise RuntimeError(f"{name}: incomplete or empty trace")
+                # EN: Validate the engine counters independently of trace parity.
+                # PT-BR: Valida os contadores do motor independentemente da igualdade dos rastros.
+                run["execution"] = parse_execution_summary(
+                    log.read_text(encoding="utf-8", errors="replace"),
+                    "native" if name == "native" else "interp-only", FRAMES
+                )
                 traces[name] = lines
                 run["trace_sha256"] = hashlib.sha256(
                     b"\n".join(lines) + b"\n").hexdigest()
@@ -118,7 +168,14 @@ def main():
                 i for i, (left, right) in enumerate(zip(traces["native"], traces["interp"]))
                 if left != right)
             raise RuntimeError("native/interpreter mismatch")
-        print(f"PASS: {FRAMES} stock frames; native/interpreter traces identical")
+        # EN: Preserve the parity result even when native execution was not exercised.
+        # PT-BR: Preserva o resultado da igualdade mesmo quando não houve execução nativa.
+        native = result["runs"]["native"]["execution"]
+        result["native_exercised"] = native["native_cycles"] > 0
+        if not result["native_exercised"]:
+            raise RuntimeError("traces match, but no recompiled cycles were executed")
+        print(f"PASS: {FRAMES} stock frames; traces identical; "
+              f"native cycles {native['native_percent']:.4f}%")
         return 0
     except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
         result["error"] = str(exc)

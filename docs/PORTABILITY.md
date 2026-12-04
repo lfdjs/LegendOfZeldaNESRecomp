@@ -70,8 +70,18 @@ python3 tools/portable_baseline.py --exe "$EXE" --rom "$ROM" \
 
 Use a fresh output directory on reruns. The baseline reuses the upstream
 3000-frame route, runs headless without battery saving, with no mods-root,
-and checks trace length and exact line equality. Inspect native_cycles in
-the run logs: matching traces alone do not demonstrate native coverage.
+and checks the pinned engine's trace format, sequential frame indices and exact
+line equality. It also validates the final mode, frame and cycle counters,
+records native coverage in summary.json and rejects an all-interpreter pair.
+Non-native cycles are a remainder, not necessarily interpreted CPU instructions.
+No minimum coverage beyond nonzero is asserted yet.
+
+EN: Run the collector's ROM-free regression tests before the baseline.
+PT-BR: Execute os testes de regressão do coletor, sem ROM, antes da baseline.
+
+```sh
+python3 -m unittest discover -s tests -p 'test_portable_baseline.py' -v
+```
 No actual Linux window, audio device or controller is tested by this script.
 
 Then test the desktop binary in stock mode with --no-save. Confirm the
