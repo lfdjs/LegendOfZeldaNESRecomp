@@ -34,6 +34,20 @@ if(NOT _stock_result EQUAL 0)
 endif()
 message(STATUS "Portable Stock cartridge: ${_stock_identity}")
 
+# EN: Check the desktop dependency before bootstrapping the recompiler.
+# The engine consumes the SDL2 CONFIG package and its SDL2::SDL2 target.
+# PT-BR: Verifica a dependência desktop antes de construir o recompilador.
+# O motor utiliza o pacote CONFIG do SDL2 e seu alvo SDL2::SDL2.
+find_package(SDL2 CONFIG QUIET)
+if(NOT SDL2_FOUND OR NOT TARGET SDL2::SDL2)
+    message(FATAL_ERROR
+        "SDL2 development package not found. Install SDL2 or an SDL2-compatible "
+        "development package providing SDL2Config.cmake and SDL2::SDL2. "
+        "Pacote de desenvolvimento SDL2 nao encontrado. Instale o pacote da "
+        "distribuicao ou configure SDL2_DIR com o diretorio do SDL2Config.cmake.")
+endif()
+message(STATUS "Portable Stock SDL2 config: ${SDL2_DIR}")
+
 # EN: Do not share the upstream multi-image allowlist or optional HD/voxel hooks.
 # Default discovery operates on the actual ROM; the engine owns the stock
 # framebuffer, input, audio, saves and launcher. Keep the native PRG guards.

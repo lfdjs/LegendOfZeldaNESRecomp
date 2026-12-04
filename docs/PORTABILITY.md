@@ -53,7 +53,13 @@ and no imported revision-specific seeds, captures or SRAM maps. The initial
 native coverage may be lower; collect evidence before adding discovery data.
 The compiler's own validation and runtime image checks remain enabled.
 Only the locally compiled image is accepted; no new global allowlist entry.
-SDL2 is required for the Linux desktop target.
+SDL2 is required for the Linux desktop target. Install the distribution's
+SDL2 development package (Arch: sdl2-compat; Debian/Ubuntu: libsdl2-dev;
+Fedora: use the provider of cmake(SDL2)). CMake requires SDL2Config.cmake
+and SDL2::SDL2. The preflight checks these before code generation.
+
+PT-BR: Instale o pacote SDL2 de desenvolvimento da distribuição. O preflight
+verifica SDL2Config.cmake e SDL2::SDL2 antes da geração de código.
 
 PT-BR: O payload USA Rev A (CRC32 eaf7ed72) falhou na descoberta upstream
 porque cinco assinaturas de hooks de aprimoramentos não corresponderam.
