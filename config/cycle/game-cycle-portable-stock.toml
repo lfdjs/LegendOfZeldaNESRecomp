@@ -1,0 +1,7 @@
+# EN: Conservative retail discovery without enhancement hooks or another revision's seeds.
+# PT-BR: Descoberta retail conservadora sem hooks de aprimoramentos ou seeds de outra revisão.
+[game]
+name = "The Legend of Zelda (USA)"
+output_prefix = "zelda_stock"
+console = "nes"
+cycle_accurate = true

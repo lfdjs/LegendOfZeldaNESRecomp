@@ -16,6 +16,16 @@ set(RECOMP_UI_ROOT "${CMAKE_SOURCE_DIR}/recomp-ui" CACHE PATH
 
 set(NESRECOMP_ROM "" CACHE FILEPATH "Original Zelda USA PRG0 ROM, not distributed")
 set(NESRECOMP_HOST_COMPILER "" CACHE FILEPATH "Optional prebuilt compiler")
+
+# EN: Keep the original upstream build intact; the Linux wrapper opts into a
+# separate stock target without revision-specific enhancement hooks.
+# PT-BR: Preserva o build original do upstream; o script Linux seleciona um
+# alvo Stock separado, sem hooks de aprimoramentos específicos de revisão.
+option(ZELDA_PORTABLE_STOCK_ONLY "Build the original game without title enhancements" OFF)
+if(ZELDA_PORTABLE_STOCK_ONLY)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PortableStock.cmake")
+    return()
+endif()
 # Which cartridge image profile under config/cycle/ this build targets:
 #   stock       - USA PRG0 retail image (payload CRC32 3fe272fb)
 #   relocalized - the SimpleDanny/Snarfblam translation + font mod image

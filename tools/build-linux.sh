@@ -11,9 +11,16 @@ REGEN_CMD=""                               # generated C is produced in the buil
 PREBUILD_CMD=""
 POSTBUILD_CMD=""
 # prod/debug -> engine cmake flags (debug adds the window's developer surface).
-PROD_CMAKE_FLAGS=()
-DEBUG_CMAKE_FLAGS=( -DNESRECOMP_DEV_UI=ON )
+# EN: Linux portability work defaults to stock; OFF restores the upstream feature build.
+# PT-BR: O trabalho de portabilidade Linux usa Stock por padrão; OFF restaura o build completo.
+STOCK_ONLY="${ZELDA_PORTABLE_STOCK_ONLY:-ON}"
+case "$STOCK_ONLY" in ON|OFF) ;; *) echo "ZELDA_PORTABLE_STOCK_ONLY must be ON or OFF" >&2; exit 2;; esac
+PROD_CMAKE_FLAGS=( "-DZELDA_PORTABLE_STOCK_ONLY=$STOCK_ONLY" )
+DEBUG_CMAKE_FLAGS=( "-DZELDA_PORTABLE_STOCK_ONLY=$STOCK_ONLY" -DNESRECOMP_DEV_UI=ON )
 nes_platform_configure() {
-    [ -f "${NESRECOMP_ROM:-}" ] || { echo 'Supply the USA PRG0 image with --rom PATH.' >&2; exit 2; }
+    # EN: Resolve the supplied path before the engine changes its working directory.
+    # PT-BR: Resolve o caminho informado antes de o motor mudar o diretório de trabalho.
+    [ -f "${NESRECOMP_ROM:-}" ] || { echo 'Supply a USA retail image with --rom PATH.' >&2; exit 2; }
+    NESRECOMP_ROM="$(realpath -- "$NESRECOMP_ROM")"
 }
 source "$NES_ENGINE/tools/build_cycle_linux.sh" "$@"

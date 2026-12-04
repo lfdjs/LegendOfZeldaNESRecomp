@@ -26,12 +26,12 @@ convenção aos testes, scripts de build e futuras alterações no motor.
 
 ## Scope
 
-Phase 1: original USA PRG0 cartridge, native Linux desktop executable,
+Phase 1: original USA PRG0/PRG1 cartridge, native Linux desktop executable,
 stock 256x240 picture, original audio and controls, battery saves and state
 continuation. Compare native and interpreter execution and validate the actual
 SDL renderer. No Wine/Proton. No HD, voxel, first-person or seamless world
-work in this phase. Existing enhancements remain intact. A stock runtime
-selection is not yet a minimal build; no feature-removal refactor is implied.
+work in this phase. The Linux wrapper defaults to a separate stock-only
+build; existing enhanced sources and direct CMake defaults remain intact.
 
 Phase 2 (after stock acceptance): enhancements, memory and GPU measurements.
 Other operating systems and consoles are deferred until Linux validation.
@@ -44,9 +44,34 @@ The title uses CycHostExtras for game-specific presentation and events.
 Recomp-ui owns launcher and menu integration. Prefer existing interfaces.
 Cross-builds require a separate host recompiler, but are out of scope here.
 
+## Stock-only discovery / Descoberta exclusivamente Stock
+
+EN: The USA Rev A payload (CRC32 eaf7ed72) failed upstream discovery because
+five enhancement hook signatures did not match. The stock-only target uses a
+separate game config, the engine's default host, no HD_PACKS, no title mods,
+and no imported revision-specific seeds, captures or SRAM maps. The initial
+native coverage may be lower; collect evidence before adding discovery data.
+The compiler's own validation and runtime image checks remain enabled.
+Only the locally compiled image is accepted; no new global allowlist entry.
+SDL2 is required for the Linux desktop target.
+
+PT-BR: O payload USA Rev A (CRC32 eaf7ed72) falhou na descoberta upstream
+porque cinco assinaturas de hooks de aprimoramentos não corresponderam.
+O alvo Stock usa configuração separada, host padrão do motor, sem HD_PACKS,
+mods do jogo, seeds, capturas ou mapas SRAM específicos de outra revisão.
+A cobertura nativa inicial pode ser menor; colete evidências antes de incluir
+dados de descoberta. As validações do recompilador e do cartucho são mantidas.
+Somente a imagem compilada localmente é aceita; não há nova entrada na lista
+global. SDL2 é obrigatório para o alvo desktop Linux.
+
+Use a fresh build directory for stock-only to avoid old staged mod packages.
+Direct CMake selects this mode with -DZELDA_PORTABLE_STOCK_ONLY=ON.
+The Linux wrapper uses it by default; set ZELDA_PORTABLE_STOCK_ONLY=OFF only
+for future enhanced builds (use a separate build directory).
+
 ## Linux reference run
 
-Use your own USA PRG0 ROM, Python 3.11+, CMake, C/C++ and SDL2 development
+Use your own USA PRG0 or USA Rev A (PRG1) ROM, Python 3.11+, CMake, C/C++ and SDL2 development
 dependencies. From the repository root in Bash:
 
 ```sh

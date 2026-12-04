@@ -127,7 +127,11 @@ def main():
             log = out / (name + ".log")
             args = [str(exe), str(rom), "--no-save", "--frames", str(FRAMES),
                     "--align", "0", "--ram-init", "pattern", "--input", str(route),
-                    "--voxel", "stock", "--hash-out", str(trace), *extra]
+                    "--hash-out", str(trace), *extra]
+            # EN: Stock uses the engine's default picture; no title-specific --voxel option
+            # is available in the standalone stock target, and headless loads no mods-root.
+            # PT-BR: Stock usa a imagem padrão do motor; o alvo independente não oferece
+            # --voxel, e a execução sem janela não carrega um mods-root.
             start = time.monotonic()
             run = result["runs"][name] = {"status": "started", "log": log.name}
             try:

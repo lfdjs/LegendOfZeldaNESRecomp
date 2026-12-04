@@ -1,0 +1,59 @@
+# EN: Isolated Linux Stock build; no Zelda enhancement code or foreign discovery inputs.
+# PT-BR: Build Stock Linux isolado; sem código de aprimoramentos nem dados de descoberta de outra revisão.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "Portable Stock is currently a Linux-only validation target")
+endif()
+if(NOT NESRECOMP_ROM OR NOT EXISTS "${NESRECOMP_ROM}")
+    message(FATAL_ERROR "Portable Stock requires NESRECOMP_ROM pointing to a local retail ROM")
+endif()
+if(ZELDA_EXTRA_ROMS)
+    message(FATAL_ERROR "Portable Stock accepts only the compiled cartridge; unset ZELDA_EXTRA_ROMS")
+endif()
+
+# EN: Validate the two retail payload identities and the expected iNES board shape.
+# The header is not part of the payload hash; the engine still validates board metadata.
+# PT-BR: Valida as duas identidades de payload retail e a geometria iNES esperada.
+# O cabeçalho não integra o hash do payload; o motor ainda valida os metadados da placa.
+find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" -c
+"import sys, hashlib, zlib
+d=open(sys.argv[1], 'rb').read()
+if len(d)!=131088 or d[:4]!=b'NES\\x1a' or d[4]!=8 or d[5]!=0 or (d[6]&4) or ((d[6]>>4)|(d[7]&240))!=1 or not (d[6]&2):
+    sys.exit('Expected 128 KiB MMC1 battery-backed iNES cartridge without trainer')
+p=d[16:]
+sha=hashlib.sha256(p).hexdigest()
+known={'085e5397a3487357c263dfa159fb0fe20a5f3ea8ef82d7af6a7e848d3b9364e8':'USA PRG0','ec0d4ebf6d2fcecd1d95fef7329954efe79676959bc281ea908b226459bc6dc2':'USA Rev A (PRG1)'}
+if sha not in known:
+    sys.exit('Unsupported Stock payload SHA256: '+sha)
+print('%s CRC32=%08x SHA256=%s' % (known[sha], zlib.crc32(p)&0xffffffff, sha))"
+    "${NESRECOMP_ROM}"
+    RESULT_VARIABLE _stock_result OUTPUT_VARIABLE _stock_identity
+    ERROR_VARIABLE _stock_error OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT _stock_result EQUAL 0)
+    message(FATAL_ERROR "Portable Stock cartridge validation failed: ${_stock_error}")
+endif()
+message(STATUS "Portable Stock cartridge: ${_stock_identity}")
+
+# EN: Do not share the upstream multi-image allowlist or optional HD/voxel hooks.
+# Default discovery operates on the actual ROM; the engine owns the stock
+# framebuffer, input, audio, saves and launcher. Keep the native PRG guards.
+# PT-BR: Não compartilha a lista multi-imagem upstream nem hooks opcionais HD/voxel.
+# A descoberta padrão usa a ROM real; o motor fornece framebuffer original,
+# entrada, áudio, saves e launcher. Mantém as guardas de PRG nativo.
+set(NESRECOMP_CYC_EXTRA_ROM_SHA256 "")
+include("${NESRECOMP_ROOT}/runner/cyc/project.cmake")
+nesrecomp_add_cycle_game(LegendOfZeldaNESRecomp
+    ROM "${NESRECOMP_ROM}"
+    GAME_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/config/cycle/game-cycle-portable-stock.toml"
+    RECOMPILER "${NESRECOMP_HOST_COMPILER}"
+    GAME_ID "legend-of-zelda-us" PLAYERS 1 REGION NTSC
+    BOXART "${CMAKE_CURRENT_SOURCE_DIR}/assets/boxart.tga")
+target_compile_definitions(LegendOfZeldaNESRecomp PRIVATE NESRECOMP_NATIVE_PRG_GUARDS=1)
+
+# EN: Fail rather than silently producing a headless executable when SDL is absent.
+# PT-BR: Falha em vez de produzir silenciosamente um executável sem janela quando SDL está ausente.
+get_target_property(_stock_sdl LegendOfZeldaNESRecomp NESRECOMP_CYC_SDL)
+if(NOT _stock_sdl)
+    message(FATAL_ERROR "Portable Stock desktop requires SDL2 development files (SDL2Config.cmake)")
+endif()
+message(STATUS "Portable Stock: SDL2 desktop, original presentation, no title enhancements")
