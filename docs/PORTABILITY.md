@@ -127,3 +127,36 @@ build-portable-unit; it requires no ROM or SDL and is optional for stock.
 Share build.log, baseline/summary.json, native.log and interp.log.
 Review private paths before sharing. Never commit cartridge images, generated
 game code, captures or saves; local/ is already ignored.
+
+## Local ROM discovery / Descoberta ROM local
+
+EN: After the initial baseline passes, collect ROM starts from the interpreter
+on the same 3000-frame route. The collector checks trace parity before writing
+seeds.txt, containing only bank/address pairs and a payload identity. CMake
+rejects seed files from other images. No RAM snapshots or ROM bytes are stored
+in this seed file. Use a separate build directory for the experimental build.
+The instrumented interpreter timing is not a performance benchmark.
+
+PT-BR: Após aprovação da baseline inicial, colete pontos de entrada ROM do
+interpretador na mesma rota de 3000 frames. O coletor verifica a igualdade dos
+rastros antes de gravar seeds.txt, contendo apenas banco/endereço e identidade
+do payload. O CMake rejeita seeds de outras imagens. O arquivo não contém
+snapshots RAM nem bytes ROM. Use um diretório de build separado. O tempo do
+interpretador instrumentado não é um benchmark de desempenho.
+
+```sh
+python3 tools/portable_baseline.py --exe "$EXE" --rom "$ROM" \
+  --out local/portable/01-e1/discovery --collect-seeds
+ZELDA_PORTABLE_SEED_FILE="$PWD/local/portable/01-e1/discovery/seeds.txt" \
+  bash tools/build-linux.sh --rom "$ROM" --config prod --no-package \
+  --build-dir "$PWD/build-portable-stock-seeds" --jobs 4
+python3 tools/portable_baseline.py \
+  --exe "$PWD/build-portable-stock-seeds/LegendOfZeldaNESRecomp" \
+  --rom "$ROM" --out local/portable/01-e1/validation
+```
+
+EN: Accept the experimental build only if its trace also matches the original
+baseline, and record the change in native coverage. Keep local evidence ignored.
+PT-BR: Aceite o build experimental somente se o rastro também coincidir com a
+baseline original e registre a mudança de cobertura nativa. Mantenha as
+evidências locais ignoradas pelo Git.

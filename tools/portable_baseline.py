@@ -85,12 +85,33 @@ def git(*args):
         return None
 
 
+# EN: Keep only bank/address instruction starts; never copy ROM bytes or RAM snapshots.
+# PT-BR: Mantém apenas banco/endereço de início de instrução; não copia bytes ROM nem snapshots RAM.
+def read_miss_seeds(path):
+    seeds = set()
+    for line in path.read_text(encoding="ascii").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        match = re.fullmatch(r"4k:([0-9A-Fa-f]{2}):([0-9A-Fa-f]{4}) ([0-9]+)", line)
+        if not match:
+            raise RuntimeError("unexpected miss-log record")
+        bank, addr = int(match[1], 16), int(match[2], 16)
+        if bank >= 32 or not 0x8000 <= addr <= 0xffff or int(match[3]) <= 0:
+            raise RuntimeError("invalid MMC1 instruction start")
+        seeds.add((bank, addr))
+    if not seeds:
+        raise RuntimeError("empty ROM seed discovery")
+    return sorted(seeds)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--exe", required=True, type=Path)
     ap.add_argument("--rom", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--timeout", type=int, default=600)
+    ap.add_argument("--collect-seeds", action="store_true",
+                    help="collect ROM instruction starts in interpreter run (timings not comparable)")
     a = ap.parse_args()
     exe, rom, out = (p.resolve() for p in (a.exe, a.rom, a.out))
     if not exe.is_file() or not rom.is_file() or a.timeout <= 0:
@@ -112,7 +133,7 @@ def main():
         "python": platform.python_version(),
         "binary_sha256": sha256(exe), "rom_sha256": sha256(rom),
         "route_sha256": sha256(route), "frames": FRAMES, "alignment": 0,
-        "runs": {}, "parity": False,
+        "runs": {}, "parity": False, "collect_seeds": a.collect_seeds,
     }
     # EN: Use dummy SDL drivers and bypass the launcher for headless stock testing.
     # PT-BR: Usa drivers SDL fictícios e ignora o launcher no teste do modo original sem janela.
@@ -132,6 +153,10 @@ def main():
             # is available in the standalone stock target, and headless loads no mods-root.
             # PT-BR: Stock usa a imagem padrão do motor; o alvo independente não oferece
             # --voxel, e a execução sem janela não carrega um mods-root.
+            # EN: Instrument only the interpreter to discover all observed ROM starts.
+            # PT-BR: Instrumenta apenas o interpretador para descobrir todos os inícios ROM observados.
+            if a.collect_seeds and name == "interp":
+                args += ["--miss-log", str(out / "rom-misses.txt")]
             start = time.monotonic()
             run = result["runs"][name] = {"status": "started", "log": log.name}
             try:
@@ -178,6 +203,24 @@ def main():
         result["native_exercised"] = native["native_cycles"] > 0
         if not result["native_exercised"]:
             raise RuntimeError("traces match, but no recompiled cycles were executed")
+        # EN: Publish reusable seeds only after successful differential validation.
+        # PT-BR: Publica seeds reutilizáveis somente após validação diferencial bem-sucedida.
+        if a.collect_seeds:
+            data = rom.read_bytes()
+            if len(data) != 131088 or data[:4] != b"NES\x1a":
+                raise RuntimeError("seed discovery requires a 128 KiB iNES payload")
+            payload_sha = hashlib.sha256(data[16:]).hexdigest()
+            seeds = read_miss_seeds(out / "rom-misses.txt")
+            seed_file = out / "seeds.txt"
+            seed_file.write_text(
+                "# payload-sha256=" + payload_sha + "\n" +
+                "# EN: Observed ROM instruction starts, 4 KiB banks.\n" +
+                "# PT-BR: Inicios de instrucoes ROM observados, bancos de 4 KiB.\n" +
+                "".join(f"4k:{bank:02X}:{addr:04X}\n" for bank, addr in seeds),
+                encoding="ascii", newline="\n")
+            result["discovery"] = {"payload_sha256": payload_sha,
+                                   "seed_count": len(seeds),
+                                   "seed_sha256": sha256(seed_file)}
         print(f"PASS: {FRAMES} stock frames; traces identical; "
               f"native cycles {native['native_percent']:.4f}%")
         return 0

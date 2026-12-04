@@ -22,5 +22,15 @@ nes_platform_configure() {
     # PT-BR: Resolve o caminho informado antes de o motor mudar o diretório de trabalho.
     [ -f "${NESRECOMP_ROM:-}" ] || { echo 'Supply a USA retail image with --rom PATH.' >&2; exit 2; }
     NESRECOMP_ROM="$(realpath -- "$NESRECOMP_ROM")"
+    # EN: Explicitly clear the cached seed path when no discovery file is supplied.
+    # PT-BR: Limpa explicitamente o caminho de seeds em cache quando não há arquivo informado.
+    if [[ "$STOCK_ONLY" == ON ]]; then
+        local seeds="${ZELDA_PORTABLE_SEED_FILE:-}"
+        if [[ -n "$seeds" ]]; then
+            [ -f "$seeds" ] || { echo "Missing seed file: $seeds" >&2; exit 2; }
+            seeds="$(realpath -- "$seeds")"
+        fi
+        FLAGS+=("-DZELDA_PORTABLE_SEED_FILE=$seeds")
+    fi
 }
 source "$NES_ENGINE/tools/build_cycle_linux.sh" "$@"

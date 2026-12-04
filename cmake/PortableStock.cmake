@@ -34,6 +34,25 @@ if(NOT _stock_result EQUAL 0)
 endif()
 message(STATUS "Portable Stock cartridge: ${_stock_identity}")
 
+# EN: Optional locally observed ROM instruction starts, bound to the payload hash.
+# PT-BR: Pontos de entrada ROM observados localmente, vinculados ao hash do payload.
+set(ZELDA_PORTABLE_SEED_FILE "" CACHE FILEPATH "Local stock seed file from portable_baseline.py")
+set(_stock_discovery "")
+if(ZELDA_PORTABLE_SEED_FILE)
+    get_filename_component(_stock_seeds "${ZELDA_PORTABLE_SEED_FILE}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(NOT EXISTS "${_stock_seeds}")
+        message(FATAL_ERROR "Portable Stock seed file not found: ${_stock_seeds}")
+    endif()
+    string(REGEX MATCH "SHA256=([0-9a-f]+)$" _stock_match "${_stock_identity}")
+    set(_stock_payload_sha "${CMAKE_MATCH_1}")
+    file(STRINGS "${_stock_seeds}" _stock_seed_header LIMIT_COUNT 1)
+    if(NOT _stock_payload_sha OR NOT _stock_seed_header STREQUAL "# payload-sha256=${_stock_payload_sha}")
+        message(FATAL_ERROR "Portable Stock seed file belongs to a different cartridge or lacks identity")
+    endif()
+    list(APPEND _stock_discovery SEED_FILE "${_stock_seeds}")
+    message(STATUS "Portable Stock seeds: ${_stock_seeds}")
+endif()
+
 # EN: Check the desktop dependency before bootstrapping the recompiler.
 # The engine consumes the SDL2 CONFIG package and its SDL2::SDL2 target.
 # PT-BR: Verifica a dependência desktop antes de construir o recompilador.
@@ -60,6 +79,7 @@ nesrecomp_add_cycle_game(LegendOfZeldaNESRecomp
     ROM "${NESRECOMP_ROM}"
     GAME_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/config/cycle/game-cycle-portable-stock.toml"
     RECOMPILER "${NESRECOMP_HOST_COMPILER}"
+    ${_stock_discovery}
     GAME_ID "legend-of-zelda-us" PLAYERS 1 REGION NTSC
     BOXART "${CMAKE_CURRENT_SOURCE_DIR}/assets/boxart.tga")
 target_compile_definitions(LegendOfZeldaNESRecomp PRIVATE NESRECOMP_NATIVE_PRG_GUARDS=1)

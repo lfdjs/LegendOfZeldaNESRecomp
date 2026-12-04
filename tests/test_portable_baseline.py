@@ -9,7 +9,7 @@ import unittest
 # EN: Import the collector from tools without requiring package installation.
 # PT-BR: Importa o coletor de tools sem exigir instalação de pacote.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from portable_baseline import parse_execution_summary, read_trace
+from portable_baseline import parse_execution_summary, read_trace, read_miss_seeds
 
 
 def summary(mode="native", frames=3, cycles=100, native=75):
@@ -69,6 +69,21 @@ class TraceTests(unittest.TestCase):
                 path.write_bytes(bad)
                 with self.subTest(bad=bad), self.assertRaises(RuntimeError):
                     read_trace(path, 2)
+
+
+class SeedTests(unittest.TestCase):
+    # EN: Accept only observed ROM addresses, ignoring RAM diagnostic comments.
+    # PT-BR: Aceita apenas endereços ROM observados, ignorando comentários diagnósticos RAM.
+    def test_miss_seeds(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "miss.txt"
+            path.write_text("# 6000 10 1\n4k:1F:FF50 2\n4k:00:8000 3\n4k:1F:FF50 1\n")
+            self.assertEqual(read_miss_seeds(path), [(0, 0x8000), (31, 0xff50)])
+            for bad in ("# only RAM\n", "4k:20:8000 1\n", "4k:00:6000 1\n",
+                        "4k:00:8000 0\n", "unexpected\n"):
+                path.write_text(bad)
+                with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                    read_miss_seeds(path)
 
 
 if __name__ == "__main__":
