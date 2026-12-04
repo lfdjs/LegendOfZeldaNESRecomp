@@ -9,7 +9,7 @@ import unittest
 # EN: Import the collector from tools without requiring package installation.
 # PT-BR: Importa o coletor de tools sem exigir instalação de pacote.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from portable_baseline import parse_execution_summary, read_trace, read_miss_seeds
+from portable_baseline import parse_execution_summary, read_trace, read_miss_seeds, summarize_capture
 
 
 def summary(mode="native", frames=3, cycles=100, native=75):
@@ -84,6 +84,20 @@ class SeedTests(unittest.TestCase):
                 path.write_text(bad)
                 with self.subTest(bad=bad), self.assertRaises(RuntimeError):
                     read_miss_seeds(path)
+
+
+class CaptureTests(unittest.TestCase):
+    # EN: Report capture counts without exposing any captured bytes.
+    # PT-BR: Relata contagens de captura sem expor bytes capturados.
+    def test_capture_summary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "capture.txt"
+            path.write_text("# sample\ninsn 6000 EA 1\ncode 6000 00000000 1 6000\ndata 00\n")
+            self.assertEqual(summarize_capture(path),
+                             {"instruction_variants": 1, "snapshots": 1, "volatile_records": 0})
+            path.write_text("# empty\n")
+            with self.assertRaises(RuntimeError):
+                summarize_capture(path)
 
 
 if __name__ == "__main__":

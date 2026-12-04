@@ -160,3 +160,36 @@ baseline, and record the change in native coverage. Keep local evidence ignored.
 PT-BR: Aceite o build experimental somente se o rastro também coincidir com a
 baseline original e registre a mudança de cobertura nativa. Mantenha as
 evidências locais ignoradas pelo Git.
+
+## Local RAM discovery / Descoberta RAM local
+
+EN: With the ROM-seeded build, capture interpreted RAM code using
+--collect-ram, then supply ZELDA_PORTABLE_CAPTURE_FILE alongside the original
+seed file in a new build directory. The capture can contain ROM-derived bytes
+and RAM data. Keep both raw and promoted captures under ignored local/;
+do not share them, generated C, or replay segments. Share only summary.json
+and codegen/runtime logs. The capture is bound to the cartridge payload,
+and runtime view validation remains enabled. The collector checks trace parity
+before promotion, but actual correctness still requires the post-build baseline.
+
+PT-BR: Com o build de seeds ROM, capture código RAM interpretado usando
+--collect-ram e informe ZELDA_PORTABLE_CAPTURE_FILE junto às seeds originais
+em outro diretório de build. A captura pode conter bytes derivados da ROM
+e dados RAM. Mantenha capturas brutas e promovidas em local/ ignorado;
+não compartilhe capturas, C gerado nem segmentos de replay. Compartilhe apenas
+summary.json e logs de codegen/execução. A captura é vinculada ao payload,
+e a validação de views em execução permanece ativa. O coletor verifica a
+paridade antes de promover a captura, mas o novo build exige nova baseline.
+
+```sh
+python3 tools/portable_baseline.py \
+  --exe "$PWD/build-portable-stock-seeds/LegendOfZeldaNESRecomp" \
+  --rom "$ROM" --out local/portable/01-e2/discovery --collect-ram
+ZELDA_PORTABLE_SEED_FILE="$PWD/local/portable/01-e1/discovery/seeds.txt" \
+ZELDA_PORTABLE_CAPTURE_FILE="$PWD/local/portable/01-e2/discovery/ram-capture.txt" \
+  bash tools/build-linux.sh --rom "$ROM" --config prod --no-package \
+  --build-dir "$PWD/build-portable-stock-ram" --jobs 4
+python3 tools/portable_baseline.py \
+  --exe "$PWD/build-portable-stock-ram/LegendOfZeldaNESRecomp" \
+  --rom "$ROM" --out local/portable/01-e2/validation
+```

@@ -38,19 +38,41 @@ message(STATUS "Portable Stock cartridge: ${_stock_identity}")
 # PT-BR: Pontos de entrada ROM observados localmente, vinculados ao hash do payload.
 set(ZELDA_PORTABLE_SEED_FILE "" CACHE FILEPATH "Local stock seed file from portable_baseline.py")
 set(_stock_discovery "")
+# EN: Compute the identity even when only RAM captures are supplied.
+# PT-BR: Calcula a identidade mesmo quando apenas capturas RAM são informadas.
+string(REGEX MATCH "SHA256=([0-9a-f]+)$" _stock_match "${_stock_identity}")
+set(_stock_payload_sha "${CMAKE_MATCH_1}")
 if(ZELDA_PORTABLE_SEED_FILE)
     get_filename_component(_stock_seeds "${ZELDA_PORTABLE_SEED_FILE}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     if(NOT EXISTS "${_stock_seeds}")
         message(FATAL_ERROR "Portable Stock seed file not found: ${_stock_seeds}")
     endif()
-    string(REGEX MATCH "SHA256=([0-9a-f]+)$" _stock_match "${_stock_identity}")
-    set(_stock_payload_sha "${CMAKE_MATCH_1}")
     file(STRINGS "${_stock_seeds}" _stock_seed_header LIMIT_COUNT 1)
     if(NOT _stock_payload_sha OR NOT _stock_seed_header STREQUAL "# payload-sha256=${_stock_payload_sha}")
         message(FATAL_ERROR "Portable Stock seed file belongs to a different cartridge or lacks identity")
     endif()
     list(APPEND _stock_discovery SEED_FILE "${_stock_seeds}")
     message(STATUS "Portable Stock seeds: ${_stock_seeds}")
+endif()
+
+# EN: RAM evidence is optional, local and revision-bound. The engine validates
+# captured instruction bytes and runtime RAM views; never disable those guards.
+# PT-BR: Evidência RAM é opcional, local e vinculada à revisão. O motor valida
+# bytes de instruções e views RAM em execução; nunca desative essas guardas.
+set(ZELDA_PORTABLE_CAPTURE_FILE "" CACHE FILEPATH "Local stock RAM captures")
+if(ZELDA_PORTABLE_CAPTURE_FILE)
+    get_filename_component(_stock_capture "${ZELDA_PORTABLE_CAPTURE_FILE}" REALPATH BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    get_filename_component(_stock_local "${CMAKE_CURRENT_SOURCE_DIR}/local" REALPATH)
+    string(FIND "${_stock_capture}" "${_stock_local}/" _stock_local_prefix)
+    if(NOT EXISTS "${_stock_capture}" OR NOT _stock_local_prefix EQUAL 0)
+        message(FATAL_ERROR "Portable Stock capture must exist under the ignored local/ directory")
+    endif()
+    file(STRINGS "${_stock_capture}" _stock_capture_header LIMIT_COUNT 1)
+    if(NOT _stock_payload_sha OR NOT _stock_capture_header STREQUAL "# payload-sha256=${_stock_payload_sha}")
+        message(FATAL_ERROR "Portable Stock capture belongs to a different cartridge or lacks identity")
+    endif()
+    list(APPEND _stock_discovery CAPTURE_FILE "${_stock_capture}")
+    message(STATUS "Portable Stock local RAM capture: ${_stock_capture}")
 endif()
 
 # EN: Check the desktop dependency before bootstrapping the recompiler.

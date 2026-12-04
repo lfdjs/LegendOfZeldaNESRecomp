@@ -104,6 +104,22 @@ def read_miss_seeds(path):
     return sorted(seeds)
 
 
+# EN: Record counts only in the shareable summary; capture bytes remain local.
+# PT-BR: Registra apenas contagens no resumo compartilhável; bytes ficam locais.
+def summarize_capture(path):
+    counts = {"instruction_variants": 0, "snapshots": 0, "volatile_records": 0}
+    for line in path.read_text(encoding="ascii").splitlines():
+        if line.startswith("insn "):
+            counts["instruction_variants"] += 1
+        elif line.startswith("code "):
+            counts["snapshots"] += 1
+        elif line.startswith("volatile "):
+            counts["volatile_records"] += 1
+    if not counts["instruction_variants"] or not counts["snapshots"]:
+        raise RuntimeError("no usable RAM capture evidence")
+    return counts
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--exe", required=True, type=Path)
@@ -112,12 +128,18 @@ def main():
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--collect-seeds", action="store_true",
                     help="collect ROM instruction starts in interpreter run (timings not comparable)")
+    ap.add_argument("--collect-ram", action="store_true",
+                    help="collect local RAM views during interpreter run (do not share capture)")
     a = ap.parse_args()
     exe, rom, out = (p.resolve() for p in (a.exe, a.rom, a.out))
     if not exe.is_file() or not rom.is_file() or a.timeout <= 0:
         ap.error("existing executable and ROM, and positive timeout required")
     # EN: Preserve previous evidence rather than accidentally comparing stale output.
     # PT-BR: Preserva as evidências anteriores e evita comparar resultados antigos por engano.
+    # EN: RAM snapshots can contain game bytes and data; keep them in ignored local/.
+    # PT-BR: Snapshots RAM podem conter bytes do jogo e dados; mantenha em local/ ignorado.
+    if a.collect_ram and not out.is_relative_to((ROOT / "local").resolve()):
+        ap.error("--collect-ram requires an output directory under repository local/")
     if out.exists():
         ap.error("output already exists; choose a new evidence directory")
     out.mkdir(parents=True)
@@ -133,7 +155,7 @@ def main():
         "python": platform.python_version(),
         "binary_sha256": sha256(exe), "rom_sha256": sha256(rom),
         "route_sha256": sha256(route), "frames": FRAMES, "alignment": 0,
-        "runs": {}, "parity": False, "collect_seeds": a.collect_seeds,
+        "runs": {}, "parity": False, "collect_seeds": a.collect_seeds, "collect_ram": a.collect_ram,
     }
     # EN: Use dummy SDL drivers and bypass the launcher for headless stock testing.
     # PT-BR: Usa drivers SDL fictícios e ignora o launcher no teste do modo original sem janela.
@@ -157,6 +179,10 @@ def main():
             # PT-BR: Instrumenta apenas o interpretador para descobrir todos os inícios ROM observados.
             if a.collect_seeds and name == "interp":
                 args += ["--miss-log", str(out / "rom-misses.txt")]
+            # EN: Capture the interpreted RAM instructions without changing the route.
+            # PT-BR: Captura instruções RAM interpretadas sem alterar a rota.
+            if a.collect_ram and name == "interp":
+                args += ["--capture-log", str(out / "ram-raw.txt")]
             start = time.monotonic()
             run = result["runs"][name] = {"status": "started", "log": log.name}
             try:
@@ -205,11 +231,12 @@ def main():
             raise RuntimeError("traces match, but no recompiled cycles were executed")
         # EN: Publish reusable seeds only after successful differential validation.
         # PT-BR: Publica seeds reutilizáveis somente após validação diferencial bem-sucedida.
-        if a.collect_seeds:
+        if a.collect_seeds or a.collect_ram:
             data = rom.read_bytes()
             if len(data) != 131088 or data[:4] != b"NES\x1a":
                 raise RuntimeError("seed discovery requires a 128 KiB iNES payload")
             payload_sha = hashlib.sha256(data[16:]).hexdigest()
+        if a.collect_seeds:
             seeds = read_miss_seeds(out / "rom-misses.txt")
             seed_file = out / "seeds.txt"
             seed_file.write_text(
@@ -221,6 +248,17 @@ def main():
             result["discovery"] = {"payload_sha256": payload_sha,
                                    "seed_count": len(seeds),
                                    "seed_sha256": sha256(seed_file)}
+        # EN: Promote the raw local capture only after trace parity; bind it to the ROM.
+        # PT-BR: Promove a captura bruta local só após paridade; vincula à ROM.
+        if a.collect_ram:
+            raw = out / "ram-raw.txt"
+            stats = summarize_capture(raw)
+            capture = out / "ram-capture.txt"
+            capture.write_bytes(("# payload-sha256=" + payload_sha + "\n").encode("ascii")
+                                + raw.read_bytes())
+            result["ram_discovery"] = dict(stats, payload_sha256=payload_sha,
+                                           capture_sha256=sha256(capture),
+                                           capture_bytes=capture.stat().st_size)
         print(f"PASS: {FRAMES} stock frames; traces identical; "
               f"native cycles {native['native_percent']:.4f}%")
         return 0

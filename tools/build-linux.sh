@@ -31,6 +31,14 @@ nes_platform_configure() {
             seeds="$(realpath -- "$seeds")"
         fi
         FLAGS+=("-DZELDA_PORTABLE_SEED_FILE=$seeds")
+        # EN: Pass local RAM evidence explicitly; an empty value clears stale cache state.
+        # PT-BR: Informa evidências RAM locais; valor vazio limpa o estado antigo do cache.
+        local capture="${ZELDA_PORTABLE_CAPTURE_FILE:-}"
+        if [[ -n "$capture" ]]; then
+            [ -f "$capture" ] || { echo "Missing capture file: $capture" >&2; exit 2; }
+            capture="$(realpath -- "$capture")"
+        fi
+        FLAGS+=("-DZELDA_PORTABLE_CAPTURE_FILE=$capture")
     fi
 }
 source "$NES_ENGINE/tools/build_cycle_linux.sh" "$@"
