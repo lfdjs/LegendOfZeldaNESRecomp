@@ -193,3 +193,32 @@ python3 tools/portable_baseline.py \
   --exe "$PWD/build-portable-stock-ram/LegendOfZeldaNESRecomp" \
   --rom "$ROM" --out local/portable/01-e2/validation
 ```
+
+## Extended deterministic validation / Validação determinística estendida
+
+EN: After validating ROM and RAM discovery on the original route, test the
+same executable on 12000 frames, preserving the first 3000 events by frame
+and adding new directional, attack and menu inputs. This is a stress route,
+not a verified walkthrough; scene coverage still requires visual evidence.
+The historical reference is checked before any new discovery is promoted.
+Native percentage now uses eight decimal places; integer cycle counters
+remain authoritative.
+
+PT-BR: Após validar a descoberta ROM e RAM na rota original, teste o mesmo
+executável em 12000 frames, preservando os eventos dos primeiros 3000 frames
+e acrescentando direções, ataques e comandos de menu. É uma rota de stress,
+não um percurso de jogo verificado; cobertura de cenários ainda exige
+evidência visual. A referência histórica é conferida antes de promover
+qualquer nova descoberta. O percentual nativo usa oito casas decimais;
+os contadores inteiros de ciclos continuam sendo a referência.
+
+```sh
+python3 tools/portable_baseline.py \
+  --exe "$PWD/build-portable-stock-ram/LegendOfZeldaNESRecomp" \
+  --rom "$ROM" --route extended \
+  --reference-trace local/portable/01-d1/baseline/native.hash \
+  --out local/portable/01-e3/extended
+```
+
+EN: Do not rebuild until the unmodified V2 executable has been measured.
+PT-BR: Não recompile até medir o executável V2 sem alterações.

@@ -9,7 +9,8 @@ import unittest
 # EN: Import the collector from tools without requiring package installation.
 # PT-BR: Importa o coletor de tools sem exigir instalação de pacote.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from portable_baseline import parse_execution_summary, read_trace, read_miss_seeds, summarize_capture
+from portable_baseline import (parse_execution_summary, read_trace, read_miss_seeds,
+                               summarize_capture, compare_reference, ROUTES)
 
 
 def summary(mode="native", frames=3, cycles=100, native=75):
@@ -98,6 +99,38 @@ class CaptureTests(unittest.TestCase):
             path.write_text("# empty\n")
             with self.assertRaises(RuntimeError):
                 summarize_capture(path)
+
+
+class ExtendedRouteTests(unittest.TestCase):
+    # EN: The extended route must preserve all original input events.
+    # PT-BR: A rota estendida deve preservar todos os eventos originais.
+    def test_route_prefix(self):
+        frames, original = ROUTES["baseline"]
+        extended_frames, extended = ROUTES["extended"]
+        self.assertEqual(frames, 3000)
+        self.assertEqual(extended_frames, 12000)
+        self.assertTrue(extended.startswith(original))
+        events = [int(line.split()[0]) for line in extended.splitlines()]
+        self.assertEqual(events, sorted(set(events)))
+        self.assertLess(events[-1], extended_frames)
+        self.assertEqual(events[len(original.splitlines())], frames)
+
+    # EN: Historical comparison detects changed or missing reference frames.
+    # PT-BR: A comparação histórica detecta frames alterados ou ausentes.
+    def test_reference_prefix(self):
+        compare_reference([b"a", b"b", b"c"], [b"a", b"b"])
+        with self.assertRaisesRegex(RuntimeError, "frame 1"):
+            compare_reference([b"a", b"x"], [b"a", b"b"])
+        with self.assertRaisesRegex(RuntimeError, "shorter"):
+            compare_reference([b"a"], [b"a", b"b"])
+
+    # EN: Seven non-native cycles must not be rounded to exactly 100%.
+    # PT-BR: Sete ciclos não nativos não devem ser arredondados para 100% exatos.
+    def test_near_total_coverage(self):
+        result = parse_execution_summary(
+            summary(frames=3000, cycles=89339128, native=89339121), "native", 3000)
+        self.assertEqual(result["non_native_cycles"], 7)
+        self.assertLess(result["native_percent"], 100.0)
 
 
 if __name__ == "__main__":

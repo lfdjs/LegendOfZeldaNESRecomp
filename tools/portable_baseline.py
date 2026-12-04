@@ -21,6 +21,27 @@ from cycle_probe import ROUTE
 ROOT = Path(__file__).resolve().parents[1]
 FRAMES = 3000
 
+# EN: Preserve the original 3000-frame prefix and exercise additional input
+# combinations afterward. This is a deterministic stress route, not a claim
+# that particular rooms or dungeons are reached.
+# PT-BR: Preserva o prefixo original de 3000 frames e exercita combinações
+# adicionais de comandos. É uma rota determinística de stress, não uma
+# afirmação de que certas salas ou dungeons são alcançadas.
+EXTENDED_ROUTE = ROUTE + (
+    "3000 LEFT A\n3240 -\n3300 DOWN A\n3540 -\n3600 RIGHT A\n"
+    "3840 -\n3900 UP A\n4140 -\n4200 START\n4208 -\n"
+    "4320 RIGHT\n4330 -\n4380 LEFT\n4390 -\n4500 START\n4508 -\n"
+    "4620 UP B\n4920 -\n5000 LEFT A\n5300 -\n5400 DOWN B\n"
+    "5700 -\n5800 RIGHT A\n6100 -\n6200 UP A\n6500 -\n"
+    "6600 LEFT B\n6900 -\n7000 DOWN A\n7300 -\n7400 RIGHT B\n"
+    "7700 -\n7800 UP A\n8100 -\n8200 START\n8208 -\n"
+    "8400 START\n8408 -\n8500 LEFT A\n8800 -\n8900 DOWN A\n"
+    "9200 -\n9300 RIGHT A\n9600 -\n9700 UP A\n10000 -\n"
+    "10100 LEFT B\n10400 -\n10500 DOWN B\n10800 -\n"
+    "10900 RIGHT A\n11200 -\n11300 UP A\n11600 -\n"
+)
+ROUTES = {"baseline": (FRAMES, ROUTE), "extended": (12000, EXTENDED_ROUTE)}
+
 # EN: Match the pinned cycle host's terminal summary, not incidental diagnostic lines.
 # PT-BR: Reconhece o resumo final do host fixado, não linhas incidentais de diagnóstico.
 SUMMARY = re.compile(
@@ -49,7 +70,9 @@ def parse_execution_summary(log_text, expected_mode, frames):
     return {
         "mode": mode, "frames": count, "cycles": cycles,
         "native_cycles": native,
-        "native_percent": round(100 * native / cycles, 4),
+        # EN: Keep enough precision to distinguish near-total coverage from 100%.
+        # PT-BR: Mantém precisão para distinguir cobertura quase total de 100%.
+        "native_percent": round(100 * native / cycles, 8),
         "non_native_cycles": cycles - native,
     }
 
@@ -65,6 +88,16 @@ def read_trace(path, frames):
         if not match or int(match.group(1)) != index:
             raise RuntimeError(f"invalid or out-of-order trace at frame {index}")
     return lines
+
+
+# EN: Compare an immutable reference prefix; report the exact divergent frame.
+# PT-BR: Compara prefixo de referência imutável; informa o frame divergente exato.
+def compare_reference(lines, reference):
+    if len(lines) < len(reference):
+        raise RuntimeError("execution shorter than reference")
+    for index, (actual, expected) in enumerate(zip(lines, reference)):
+        if actual != expected:
+            raise RuntimeError(f"reference mismatch at frame {index}")
 
 
 # EN: Hash files incrementally to identify inputs without copying their contents into logs.
@@ -126,6 +159,11 @@ def main():
     ap.add_argument("--rom", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--timeout", type=int, default=600)
+    # EN: Default stays byte-for-byte compatible with the original reference route.
+    # PT-BR: O padrão continua compatível byte a byte com a rota de referência original.
+    ap.add_argument("--route", choices=ROUTES, default="baseline")
+    ap.add_argument("--reference-trace", type=Path,
+                    help="original 3000-frame trace to verify as a prefix")
     ap.add_argument("--collect-seeds", action="store_true",
                     help="collect ROM instruction starts in interpreter run (timings not comparable)")
     ap.add_argument("--collect-ram", action="store_true",
@@ -142,9 +180,18 @@ def main():
         ap.error("--collect-ram requires an output directory under repository local/")
     if out.exists():
         ap.error("output already exists; choose a new evidence directory")
+    # EN: Load the reference before starting either subprocess; never overwrite it.
+    # PT-BR: Carrega a referência antes dos subprocessos; nunca a sobrescreve.
+    frames, route_text = ROUTES[a.route]
+    reference = None
+    if a.reference_trace:
+        try:
+            reference = read_trace(a.reference_trace.resolve(), FRAMES)
+        except (OSError, RuntimeError) as exc:
+            ap.error(f"invalid reference trace: {exc}")
     out.mkdir(parents=True)
     route = out / "route.txt"
-    route.write_text(ROUTE, encoding="ascii", newline="\n")
+    route.write_text(route_text, encoding="ascii", newline="\n")
     # EN: Record build identity, environment and inputs for reproducible comparisons.
     # PT-BR: Registra identidade do binário, ambiente e entradas para comparações reproduzíveis.
     result = {
@@ -154,7 +201,10 @@ def main():
         "platform": platform.platform(), "machine": platform.machine(),
         "python": platform.python_version(),
         "binary_sha256": sha256(exe), "rom_sha256": sha256(rom),
-        "route_sha256": sha256(route), "frames": FRAMES, "alignment": 0,
+        "route_sha256": sha256(route), "route": a.route, "frames": frames, "alignment": 0,
+        "reference_prefix_match": None,
+        "reference_trace_sha256": (hashlib.sha256(b"\n".join(reference) + b"\n").hexdigest()
+                                   if reference is not None else None),
         "runs": {}, "parity": False, "collect_seeds": a.collect_seeds, "collect_ram": a.collect_ram,
     }
     # EN: Use dummy SDL drivers and bypass the launcher for headless stock testing.
@@ -168,7 +218,7 @@ def main():
         for name, extra in (("native", []), ("interp", ["--interp-only"])):
             trace = out / (name + ".hash")
             log = out / (name + ".log")
-            args = [str(exe), str(rom), "--no-save", "--frames", str(FRAMES),
+            args = [str(exe), str(rom), "--no-save", "--frames", str(frames),
                     "--align", "0", "--ram-init", "pattern", "--input", str(route),
                     "--hash-out", str(trace), *extra]
             # EN: Stock uses the engine's default picture; no title-specific --voxel option
@@ -196,13 +246,13 @@ def main():
                     raise RuntimeError(f"{name}: exit {p.returncode}; see {log}")
                 # EN: Normalize line endings and reject incomplete traces before testing equality.
                 # PT-BR: Normaliza quebras de linha e rejeita rastros incompletos antes de comparar igualdade.
-                lines = read_trace(trace, FRAMES)
+                lines = read_trace(trace, frames)
                 run["trace_lines"] = len(lines)
                 # EN: Validate the engine counters independently of trace parity.
                 # PT-BR: Valida os contadores do motor independentemente da igualdade dos rastros.
                 run["execution"] = parse_execution_summary(
                     log.read_text(encoding="utf-8", errors="replace"),
-                    "native" if name == "native" else "interp-only", FRAMES
+                    "native" if name == "native" else "interp-only", frames
                 )
                 traces[name] = lines
                 run["trace_sha256"] = hashlib.sha256(
@@ -223,6 +273,12 @@ def main():
                 i for i, (left, right) in enumerate(zip(traces["native"], traces["interp"]))
                 if left != right)
             raise RuntimeError("native/interpreter mismatch")
+        # EN: Require historical prefix parity independently of the current pair.
+        # PT-BR: Exige paridade do prefixo histórico independentemente do par atual.
+        if reference is not None:
+            result["reference_prefix_match"] = False
+            compare_reference(traces["native"], reference)
+            result["reference_prefix_match"] = True
         # EN: Preserve the parity result even when native execution was not exercised.
         # PT-BR: Preserva o resultado da igualdade mesmo quando não houve execução nativa.
         native = result["runs"]["native"]["execution"]
@@ -259,8 +315,9 @@ def main():
             result["ram_discovery"] = dict(stats, payload_sha256=payload_sha,
                                            capture_sha256=sha256(capture),
                                            capture_bytes=capture.stat().st_size)
-        print(f"PASS: {FRAMES} stock frames; traces identical; "
-              f"native cycles {native['native_percent']:.4f}%")
+        print(f"PASS: {frames} stock frames; traces identical; "
+              f"native cycles {native['native_percent']:.8f}%; "
+              f"non-native cycles {native['non_native_cycles']}")
         return 0
     except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
         result["error"] = str(exc)
