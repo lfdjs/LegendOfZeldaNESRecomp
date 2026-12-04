@@ -1,0 +1,67 @@
+# Portable — Linux stock first
+
+Starting title revision: 525c769eff1a8ec6b93ace65acbd0505c3097819.
+Keep master and the pinned NESRecomp/recomp-ui submodules unchanged.
+
+## Scope
+
+Phase 1: original USA PRG0 cartridge, native Linux desktop executable,
+stock 256x240 picture, original audio and controls, battery saves and state
+continuation. Compare native and interpreter execution and validate the actual
+SDL renderer. No Wine/Proton. No HD, voxel, first-person or seamless world
+work in this phase. Existing enhancements remain intact. A stock runtime
+selection is not yet a minimal build; no feature-removal refactor is implied.
+
+Phase 2 (after stock acceptance): enhancements, memory and GPU measurements.
+Other operating systems and consoles are deferred until Linux validation.
+
+## Architecture boundaries
+
+The title invokes the engine's 6502-to-C generator during configuration.
+The engine owns CPU, interpreter, PPU/APU, mapper, timing, state and SDL host.
+The title uses CycHostExtras for game-specific presentation and events.
+Recomp-ui owns launcher and menu integration. Prefer existing interfaces.
+Cross-builds require a separate host recompiler, but are out of scope here.
+
+## Linux reference run
+
+Use your own USA PRG0 ROM, Python 3.11+, CMake, C/C++ and SDL2 development
+dependencies. From the repository root in Bash:
+
+```sh
+set -o pipefail
+mkdir -p local/portable/01
+git submodule update --init --recursive 2>&1 | tee local/portable/01/submodules.log
+ROM="/absolute/path/to/Legend of Zelda.nes"
+bash tools/build-linux.sh --rom "$ROM" --config prod --no-package \
+  --build-dir "$PWD/build-portable-linux" --jobs 4 \
+  2>&1 | tee local/portable/01/build.log
+```
+
+Stop on build failure and share the log. Locate the executable with
+`find build-portable-linux -type f -name LegendOfZeldaNESRecomp`.
+Set EXE to the returned path and run:
+
+```sh
+python3 tools/portable_baseline.py --exe "$EXE" --rom "$ROM" \
+  --out local/portable/01/baseline
+```
+
+Use a fresh output directory on reruns. The baseline reuses the upstream
+3000-frame route, runs headless without battery saving, with no mods-root,
+and checks trace length and exact line equality. Inspect native_cycles in
+the run logs: matching traces alone do not demonstrate native coverage.
+No actual Linux window, audio device or controller is tested by this script.
+
+Then test the desktop binary in stock mode with --no-save. Confirm the
+launcher selection has no enhancements enabled. Test title screen, file
+selection, overworld, cave, movement, audio and exit. Log the effective SDL
+renderer (including any fallback). Test battery persistence separately with
+a disposable copy of progress, not an existing player save.
+
+The standalone canvas test is available via cmake -S tests -B
+build-portable-unit; it requires no ROM or SDL and is optional for stock.
+
+Share build.log, baseline/summary.json, native.log and interp.log.
+Review private paths before sharing. Never commit cartridge images, generated
+game code, captures or saves; local/ is already ignored.
